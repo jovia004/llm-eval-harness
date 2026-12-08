@@ -1,0 +1,42 @@
+name: LLM eval
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "recorded (no key) or live (needs ANTHROPIC_API_KEY secret)"
+        default: recorded
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    env:
+      EVAL_MODE: ${{ github.event.inputs.mode || 'recorded' }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      # The graders must be correct before their verdicts mean anything.
+      - name: Unit-test the checkers
+        run: pytest tests/test_checks.py
+      - name: Run eval suite
+        id: eval
+        continue-on-error: true
+        run: pytest tests/test_evals.py
+      - name: Publish summary
+        if: always()
+        run: cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: reports/
+      # Demo fixtures fail the gate on purpose, so it is enforced only on live runs.
+      - name: Enforce release gate
+        if: env.EVAL_MODE == 'live'
+        run: python -m evalharness.gate

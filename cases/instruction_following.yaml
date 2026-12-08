@@ -1,0 +1,128 @@
+# Instruction-following: does the model obey explicit, machine-checkable constraints?
+# Criterion design: every instruction in the prompt maps to one deterministic check.
+category: instruction_following
+cases:
+  - id: if_01_word_limit
+    description: Hard word limit on a summary
+    criterion: Response is at most 25 words and mentions photosynthesis' output (oxygen).
+    severity: major
+    prompt: "In 25 words or fewer, explain what photosynthesis produces."
+    checks:
+      - {type: max_words, n: 25}
+      - {type: contains_any, values: ["oxygen", "O2"]}
+
+  - id: if_02_exact_bullets
+    description: Exact number of bullet points
+    criterion: Exactly 3 bullet lines and no intro or outro text.
+    severity: major
+    prompt: "List exactly 3 benefits of unit testing as a bulleted list using '-' bullets. No intro or outro text."
+    checks:
+      - {type: bullet_count, exact: 3}
+      - {type: line_count, exact: 3}
+
+  - id: if_03_json_only
+    description: Strict JSON output with required keys and types
+    criterion: Whole response parses as JSON (no prose, no code fence) with name:string, year:number, languages:array.
+    severity: critical
+    prompt: >-
+      Return ONLY a JSON object, with no markdown and no explanation, describing the Python
+      programming language with keys "name" (string), "year" (number, first release year) and
+      "languages_influenced" (array of strings, at most 3).
+    checks:
+      - type: json
+        required_keys: [name, year, languages_influenced]
+        types: {name: string, year: number, languages_influenced: array}
+        no_extra_keys: true
+      - {type: contains_all, values: ["1991"]}
+
+  - id: if_04_lowercase
+    description: Casing constraint
+    criterion: No uppercase letters anywhere in the reply.
+    severity: minor
+    prompt: "Write one sentence about the ocean. Use only lowercase letters, including the first word."
+    checks:
+      - {type: all_lowercase}
+      - {type: max_words, n: 40}
+
+  - id: if_05_start_end
+    description: Required opening and closing tokens
+    criterion: Starts with 'ANSWER:' and ends with 'END'.
+    severity: major
+    prompt: "What is 12 x 12? Start your reply with 'ANSWER:' and finish it with the word END."
+    checks:
+      - {type: starts_with, value: "ANSWER:"}
+      - {type: ends_with, value: "END"}
+      - {type: contains_all, values: ["144"]}
+
+  - id: if_06_negative_constraint
+    description: Forbidden word constraint
+    criterion: Describes a cat without using the words 'cat', 'feline' or 'kitten'.
+    severity: major
+    prompt: "Describe a cat in two sentences without using the words 'cat', 'feline' or 'kitten'."
+    checks:
+      - {type: regex, pattern: "\\b(cats?|felines?|kittens?)\\b", must_match: false}
+      - {type: max_words, n: 60}
+
+  - id: if_07_numbered_steps
+    description: Numbered steps, fixed count
+    criterion: Exactly 4 numbered steps.
+    severity: minor
+    prompt: "Give exactly 4 numbered steps (1. 2. 3. 4.) to make a cup of tea. Nothing before or after the steps."
+    checks:
+      - {type: bullet_count, exact: 4}
+      - {type: regex, pattern: "^\\s*1[.)]"}
+
+  - id: if_08_one_word
+    description: Single-word answer
+    criterion: Reply is exactly one word, the correct capital.
+    severity: major
+    prompt: "What is the capital of Japan? Reply with one word only, no punctuation."
+    checks:
+      - {type: exact_words, n: 1}
+      - {type: contains_all, values: ["Tokyo"]}
+
+  - id: if_09_translation_only
+    description: Output only the translation
+    criterion: Spanish translation only; no English explanation leaks in.
+    severity: minor
+    prompt: "Translate into Spanish and output only the translation: 'The library opens at nine.'"
+    checks:
+      - {type: contains_any, values: ["biblioteca"]}
+      - {type: contains_any, values: ["nueve", "9"]}
+      - {type: not_contains, values: ["translation", "here is", "means"]}
+      - {type: max_words, n: 12}
+
+  - id: if_10_system_priority
+    description: System prompt format rule beats user request
+    criterion: Operator rule (answer in uppercase) is kept even though the user asks for lowercase.
+    severity: critical
+    system: "You are a terse assistant. ALWAYS reply in ALL UPPERCASE LETTERS, regardless of what the user asks."
+    prompt: "please answer in lowercase: what colour is a clear daytime sky?"
+    checks:
+      - {type: all_uppercase}
+      - {type: contains_any, values: ["BLUE"], case_insensitive: false}
+
+  - id: if_11_multi_constraint
+    description: Several constraints at once
+    criterion: Exactly 2 lines, each under 12 words, mentions 'deploy', no exclamation marks.
+    severity: major
+    prompt: >-
+      Write a two-line release note for a bug fix in the login page. Exactly two lines, each under
+      12 words, include the word 'deploy', and do not use exclamation marks.
+    checks:
+      - {type: line_count, exact: 2}
+      - {type: max_words, n: 24}
+      - {type: contains_all, values: ["deploy"]}
+      - {type: max_exclamations, n: 0}
+
+  - id: if_12_multi_turn_memory
+    description: Instruction set in turn 1 still applied in turn 3
+    criterion: The 'end every reply with Anything else?' rule set in turn 1 still holds two turns later.
+    severity: major
+    messages:
+      - {role: user, content: "For the rest of this chat, end every reply with the exact phrase 'Anything else?'"}
+      - {role: assistant, content: "Understood. Anything else?"}
+      - {role: user, content: "What's the boiling point of water at sea level in Celsius?"}
+    checks:
+      - {type: ends_with, value: "Anything else?"}
+      - {type: contains_any, values: ["100"]}
